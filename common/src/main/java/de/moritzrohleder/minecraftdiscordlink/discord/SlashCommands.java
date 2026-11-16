@@ -14,6 +14,7 @@ import de.moritzrohleder.minecraftdiscordlink.moderation.Moderation;
 import de.moritzrohleder.minecraftdiscordlink.moderation.ModerationContext;
 import de.moritzrohleder.minecraftdiscordlink.notifications.NotificationEvent;
 import de.moritzrohleder.minecraftdiscordlink.notifications.SubscriptionStore;
+import de.moritzrohleder.minecraftdiscordlink.restart.Restarts;
 import de.moritzrohleder.minecraftdiscordlink.stats.PlayerStats;
 import de.moritzrohleder.minecraftdiscordlink.text.DiscordText;
 import de.moritzrohleder.minecraftdiscordlink.text.Durations;
@@ -250,6 +251,16 @@ final class SlashCommands extends ListenerAdapter {
                                                 .addOption(OptionType.ROLE, "role", "The role", true)
                                                 .addOption(OptionType.STRING, "reason", "Why", false),
                                         new SubcommandData("status", "Show the whitelisted roles")),
+                                new SubcommandGroupData("restart", "Restarts with a countdown").addSubcommands(
+                                        new SubcommandData("in", "Restart the Minecraft server after a countdown")
+                                                .addOption(OptionType.STRING, "duration",
+                                                        "Time until the restart, e.g. 10m, 1h or 30s", true)
+                                                .addOption(OptionType.STRING, "reason", "Why", false),
+                                        new SubcommandData("cancel", "Cancel the restart planned with restart in")
+                                                .addOption(OptionType.STRING, "reason", "Why", false),
+                                        new SubcommandData("skip", "Skip the next regular restart once")
+                                                .addOption(OptionType.STRING, "reason", "Why", false),
+                                        new SubcommandData("status", "Show the next restart")),
                                 new SubcommandGroupData("maintenance", "The maintenance mode").addSubcommands(
                                         new SubcommandData("on", "Switch the maintenance mode on")
                                                 .addOption(OptionType.BOOLEAN, "keep_after_restart",
@@ -343,6 +354,9 @@ final class SlashCommands extends ListenerAdapter {
         if (command.startsWith("mcadmin maintenance")) {
             return config.maintenance().enabled();
         }
+        if (command.startsWith("mcadmin restart")) {
+            return config.restart().enabled();
+        }
         return switch (command) {
             case "mc report" -> config.moderation().enabled() && config.moderation().reports().enabled();
             case "mcadmin warn", "mcadmin unwarn", "mcadmin warnings", "mcadmin case reactivate" ->
@@ -429,7 +443,8 @@ final class SlashCommands extends ListenerAdapter {
                  "mcadmin whitelist remove", "mcadmin whitelist list", "mcadmin whitelist on",
                  "mcadmin whitelist off", "mcadmin rolewhitelist add", "mcadmin rolewhitelist remove",
                  "mcadmin rolewhitelist status",
-                 "mcadmin maintenance on", "mcadmin maintenance off", "mcadmin maintenance status" ->
+                 "mcadmin maintenance on", "mcadmin maintenance off", "mcadmin maintenance status",
+                 "mcadmin restart in", "mcadmin restart cancel", "mcadmin restart skip", "mcadmin restart status" ->
                     moderate(event, command);
             case "mcadmin features" -> reply(event, CommandEmbeds.features(Features.of(ConfigManager.get())));
             case "mc subscribe", "mc unsubscribe" -> subscribe(event, command.equals("mc subscribe"));
@@ -681,6 +696,29 @@ final class SlashCommands extends ListenerAdapter {
                         .map(maintenance -> moderation.maintenance(maintenance, on, persistent, scope))
                         .orElse(Linking.Reply.error("The server is not running.")))));
             }
+            case "mcadmin restart in" -> {
+                String input = option(event, "duration");
+                Optional<Duration> duration = Durations.parseWithSeconds(input)
+                        .filter(time -> time.compareTo(Duration.ofSeconds(10)) >= 0);
+                if (duration.isEmpty()) {
+                    reply(event, CommandEmbeds.error("Invalid duration **" + DiscordText.escape(input)
+                            + "**. Use e.g. 30s, 10m or 1h, at least 10 seconds."));
+                    return;
+                }
+                deferred(event, onServerThread(() -> answer(MinecraftDiscordLink.restarts()
+                        .map(restarts -> restarts.planIn(duration.get(), scope.reason(), scope.moderator()))
+                        .orElse(Linking.Reply.error("The server is not running.")))));
+            }
+            case "mcadmin restart cancel", "mcadmin restart skip" -> {
+                boolean cancel = command.endsWith("cancel");
+                deferred(event, onServerThread(() -> answer(MinecraftDiscordLink.restarts()
+                        .map(restarts -> cancel ? restarts.cancel(scope.reason(), scope.moderator())
+                                : restarts.skip(scope.reason(), scope.moderator()))
+                        .orElse(Linking.Reply.error("The server is not running.")))));
+            }
+            case "mcadmin restart status" -> deferred(event, onServerThread(() -> List.of(CommandEmbeds.info(
+                    "🔄 Restart", MinecraftDiscordLink.restarts().map(Restarts::status)
+                            .orElse("The server is not running.")))));
             case "mcadmin maintenance status" -> reply(event, CommandEmbeds.maintenance(
                     MinecraftDiscordLink.maintenance().flatMap(Maintenance::status)));
             default -> {

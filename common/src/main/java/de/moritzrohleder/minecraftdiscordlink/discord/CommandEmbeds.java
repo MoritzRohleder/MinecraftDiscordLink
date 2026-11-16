@@ -491,6 +491,18 @@ final class CommandEmbeds {
     }
 
     /**
+     * Builds an informational answer with a title.
+     *
+     * @param title   the title
+     * @param message the plain text, escaped here
+     * @return the embed
+     */
+    static MessageEmbed info(String title, String message) {
+        return new EmbedBuilder().setTitle(title).setDescription(DiscordText.escape(message))
+                .setColor(EmbedColors.BLURPLE).build();
+    }
+
+    /**
      * Builds an error answer.
      *
      * @param message the message, Discord Markdown

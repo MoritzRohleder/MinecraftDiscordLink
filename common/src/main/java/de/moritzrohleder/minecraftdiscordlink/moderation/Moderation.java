@@ -719,6 +719,19 @@ public final class Moderation {
                 Optional.empty(), Optional.of(reason));
     }
 
+    /**
+     * Logs an action on the whole server, e.g. a planned restart.
+     *
+     * @param action    the kind of action, one without target
+     * @param moderator who did it
+     * @param until     when a planned restart happens
+     * @param reason    the reason
+     */
+    public void recordServerAction(ModerationAction action, String moderator, Optional<Instant> until,
+                                   Optional<String> reason) {
+        record(action, "", Optional.empty(), moderator, until, reason);
+    }
+
     // ---- Warnings and cases ----
 
     /**

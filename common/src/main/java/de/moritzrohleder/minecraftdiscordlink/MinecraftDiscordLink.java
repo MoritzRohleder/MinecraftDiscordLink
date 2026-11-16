@@ -19,6 +19,7 @@ import de.moritzrohleder.minecraftdiscordlink.moderation.ModerationLog;
 import de.moritzrohleder.minecraftdiscordlink.moderation.MuteStore;
 import de.moritzrohleder.minecraftdiscordlink.moderation.WarningStore;
 import de.moritzrohleder.minecraftdiscordlink.reports.ReportStore;
+import de.moritzrohleder.minecraftdiscordlink.restart.Restarts;
 import de.moritzrohleder.minecraftdiscordlink.monitoring.ReportTracker;
 import de.moritzrohleder.minecraftdiscordlink.notifications.SubscriptionStore;
 import de.moritzrohleder.minecraftdiscordlink.platform.Services;
@@ -86,9 +87,11 @@ public final class MinecraftDiscordLink {
     private static Maintenance maintenance;
     /** The moderation, {@code null} while the server is not running. */
     private static Moderation moderation;
+    /** The restarts, {@code null} while the server is not running. */
+    private static Restarts restarts;
     /** Whether the server has finished starting; list changes before are loading, not moderation. */
     private static volatile boolean started;
-    /** Removes expired bans every minute while the server runs. */
+    /** Removes expired bans every minute and runs the restart countdown every second while the server runs. */
     private static ScheduledExecutorService moderationTimer;
 
     private MinecraftDiscordLink() {
@@ -120,6 +123,12 @@ public final class MinecraftDiscordLink {
         moderation = new Moderation(server, new ModerationLog(dataDirectory, ZoneId.systemDefault()),
                 new MuteStore(dataDirectory), new WarningStore(dataDirectory), linking,
                 MinecraftDiscordLink::discordModeration);
+        restarts = new Restarts(server, moderation, text -> {
+            DiscordBot current = bot;
+            if (current != null) {
+                current.announce(text);
+            }
+        }, ZoneId.systemDefault());
         ModConfig config = ConfigManager.get();
         config.discord().token().ifPresent(token -> {
             if (config.console().channelId().isPresent()) {
@@ -149,6 +158,8 @@ public final class MinecraftDiscordLink {
         });
         moderationTimer.scheduleAtFixedRate(() -> server.execute(MinecraftDiscordLink::removeExpiredBans),
                 1, 1, TimeUnit.MINUTES);
+        Restarts current = restarts;
+        moderationTimer.scheduleAtFixedRate(() -> server.execute(current::tick), 1, 1, TimeUnit.SECONDS);
         if (bot != null) {
             bot.onServerStarted();
         }
@@ -406,6 +417,15 @@ public final class MinecraftDiscordLink {
      */
     public static Optional<Moderation> moderation() {
         return Optional.ofNullable(moderation);
+    }
+
+    /**
+     * Returns the restarts. Must be used on the server thread.
+     *
+     * @return the restarts, empty while the server is not running
+     */
+    public static Optional<Restarts> restarts() {
+        return Optional.ofNullable(restarts);
     }
 
     /**

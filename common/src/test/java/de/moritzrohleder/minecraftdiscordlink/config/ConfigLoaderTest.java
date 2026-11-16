@@ -3,6 +3,7 @@ package de.moritzrohleder.minecraftdiscordlink.config;
 import de.moritzrohleder.minecraftdiscordlink.config.ModConfig.ActivityType;
 import de.moritzrohleder.minecraftdiscordlink.config.ModConfig.PermissionMode;
 import de.moritzrohleder.minecraftdiscordlink.config.ModConfig.WebhookMode;
+import de.moritzrohleder.minecraftdiscordlink.restart.RestartSchedule;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -288,6 +289,25 @@ class ConfigLoaderTest {
                 // A kick has no duration
                 new ModConfig.WarningRule(2, Optional.empty(), ModConfig.WarningAction.KICK, Optional.empty(), true)),
                 warnings.rules());
+    }
+
+    @Test
+    void readsTheRestartScheduleAndWarnings() throws IOException {
+        Path file = dir.resolve("config.toml");
+        ModConfig defaults = ConfigLoader.load(file);
+        assertTrue(defaults.restart().schedule().isEmpty());
+        assertEquals(List.of(Duration.ofMinutes(30), Duration.ofMinutes(10), Duration.ofMinutes(5),
+                Duration.ofMinutes(1), Duration.ofSeconds(30), Duration.ofSeconds(10)), defaults.restart().warnings());
+        Files.writeString(file, Files.readString(file)
+                .replace("schedule = []", "schedule = [\"04:00\", \"Mon 18:00\", \"later\"]")
+                .replace("warnings = [\"30m\", \"10m\", \"5m\", \"1m\", \"30s\", \"10s\"]",
+                        "warnings = [\"10s\", \"5m\", \"soon\", \"5m\"]"));
+
+        ModConfig.Restart restart = ConfigLoader.load(file).restart();
+
+        assertEquals(List.of(RestartSchedule.parse("04:00").orElseThrow(),
+                RestartSchedule.parse("Mon 18:00").orElseThrow()), restart.schedule());
+        assertEquals(List.of(Duration.ofMinutes(5), Duration.ofSeconds(10)), restart.warnings());
     }
 
     @Test

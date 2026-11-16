@@ -1,5 +1,7 @@
 package de.moritzrohleder.minecraftdiscordlink.config;
 
+import de.moritzrohleder.minecraftdiscordlink.restart.RestartSchedule;
+
 import java.time.Duration;
 import java.time.LocalTime;
 import java.util.List;
@@ -21,6 +23,7 @@ import java.util.OptionalLong;
  * @param linking       account linking settings ({@code [linking]})
  * @param moderation    moderation log and ban sync ({@code [moderation]})
  * @param maintenance   the maintenance mode ({@code [maintenance]})
+ * @param restart       restarts with a countdown ({@code [restart]})
  * @param info          the information commands ({@code [info]})
  * @param monitoring    monitoring channel ({@code [monitoring]})
  * @param notifications direct messages to subscribers ({@code [notifications]})
@@ -28,7 +31,7 @@ import java.util.OptionalLong;
  * @param messages      the texts players and Discord members see ({@code [messages]})
  */
 public record ModConfig(Server server, Discord discord, Chat chat, Console console, Whitelist whitelist,
-                        Linking linking, Moderation moderation, Maintenance maintenance, Info info,
+                        Linking linking, Moderation moderation, Maintenance maintenance, Restart restart, Info info,
                         Monitoring monitoring, Notifications notifications, Leaderboard leaderboard,
                         Messages messages) {
 
@@ -225,6 +228,24 @@ public record ModConfig(Server server, Discord discord, Chat chat, Console conso
     public record Applications(boolean enabled, OptionalLong channelId, OptionalLong reviewChannelId,
                                List<Long> reviewerRoleIds, List<String> questions, Duration reapplyAfter,
                                String message, String button, String acceptedDm, String deniedDm) {
+    }
+
+    /**
+     * Restarts with a countdown.
+     *
+     * @param enabled          whether restarts are available
+     * @param schedule         the regular restarts
+     * @param warnings         when the countdown is shown before a restart, longest first
+     * @param warning          countdown in the Minecraft chat; {@code {time}}, {@code {reason}}
+     * @param title            countdown as title, empty for none; {@code {time}}
+     * @param discordWarning   countdown in the chat channel; {@code {time}}, {@code {reason}}
+     * @param cancelled        Minecraft message when a restart with a countdown is cancelled
+     * @param discordCancelled the same in the chat channel
+     * @param kick             kick message when the server restarts; {@code {reason}}
+     */
+    public record Restart(boolean enabled, List<RestartSchedule.Entry> schedule, List<Duration> warnings,
+                          String warning, String title, String discordWarning, String cancelled,
+                          String discordCancelled, String kick) {
     }
 
     /**

@@ -51,6 +51,8 @@ public final class Features {
                         part("Warnings", moderation.warnings().enabled()),
                         part("Reports", moderation.reports().enabled()))),
                 new Feature("Maintenance mode", config.maintenance().enabled(), Optional.empty(), List.of()),
+                new Feature("Restarts", config.restart().enabled(), Optional.empty(), List.of(
+                        part("Regular restarts", !config.restart().schedule().isEmpty()))),
                 new Feature("Information commands", config.info().enabled(), Optional.empty(), List.of()),
                 new Feature("Leaderboards", config.leaderboard().enabled(), config.leaderboard().categories()
                         .isEmpty() ? Optional.of("no categories configured") : Optional.empty(), List.of()),

@@ -22,6 +22,7 @@ import de.moritzrohleder.minecraftdiscordlink.moderation.ModerationContext;
 import de.moritzrohleder.minecraftdiscordlink.moderation.ModerationEntry;
 import de.moritzrohleder.minecraftdiscordlink.moderation.WarningStore;
 import de.moritzrohleder.minecraftdiscordlink.platform.Services;
+import de.moritzrohleder.minecraftdiscordlink.restart.Restarts;
 import de.moritzrohleder.minecraftdiscordlink.text.Durations;
 import de.moritzrohleder.minecraftdiscordlink.text.Messages;
 import net.minecraft.ChatFormatting;
@@ -67,6 +68,8 @@ import java.util.function.Consumer;
  *     <li>{@code /discord case <id>}, {@code /discord case reason <id> <reason>} and
  *     {@code /discord case reactivate <id> <reason>}: a moderation action by its number (admins only)</li>
  *     <li>{@code /discord rolewhitelist status}: shows the whitelisted Discord roles (admins only)</li>
+ *     <li>{@code /discord restart in <duration> [reason]|cancel [reason]|skip [reason]|status}: restarts with a
+ *     countdown (admins only)</li>
  *     <li>{@code /discord maintenance on [persistent] [reason]|off [reason]|status}: switches the maintenance mode
  *     (admins only)</li>
  * </ul>
@@ -78,6 +81,9 @@ public final class DiscordCommand {
     private static final int HISTORY_PAGE_SIZE = 10;
     /** Format of the times in {@code /discord history}, in the server's time zone. */
     private static final DateTimeFormatter HISTORY_DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    /** Error for an invalid restart countdown. */
+    private static final SimpleCommandExceptionType INVALID_COUNTDOWN = new SimpleCommandExceptionType(
+            Component.literal("Invalid duration. Use e.g. 30s, 10m or 1h, at least 10 seconds."));
     /** Error for an invalid ban duration. */
     private static final SimpleCommandExceptionType INVALID_DURATION = new SimpleCommandExceptionType(
             Component.literal("Invalid duration. Use e.g. 30m, 12h, 7d, 2w or 1d12h."));
@@ -199,6 +205,23 @@ public final class DiscordCommand {
                         .requires(Services.PLATFORM::isAdmin)
                         .then(Commands.literal("status")
                                 .executes(DiscordCommand::roleWhitelistStatus)))
+                .then(Commands.literal("restart")
+                        .requires(Services.PLATFORM::isAdmin)
+                        .then(Commands.literal("in")
+                                .then(Commands.argument("duration", StringArgumentType.word())
+                                        .executes(context -> restart(context, RestartAction.IN, false))
+                                        .then(Commands.argument("reason", StringArgumentType.greedyString())
+                                                .executes(context -> restart(context, RestartAction.IN, true)))))
+                        .then(Commands.literal("cancel")
+                                .executes(context -> restart(context, RestartAction.CANCEL, false))
+                                .then(Commands.argument("reason", StringArgumentType.greedyString())
+                                        .executes(context -> restart(context, RestartAction.CANCEL, true))))
+                        .then(Commands.literal("skip")
+                                .executes(context -> restart(context, RestartAction.SKIP, false))
+                                .then(Commands.argument("reason", StringArgumentType.greedyString())
+                                        .executes(context -> restart(context, RestartAction.SKIP, true))))
+                        .then(Commands.literal("status")
+                                .executes(context -> restart(context, RestartAction.STATUS, false))))
                 .then(Commands.literal("maintenance")
                         .requires(Services.PLATFORM::isAdmin)
                         .then(Commands.literal("on")
@@ -502,6 +525,59 @@ public final class DiscordCommand {
         source.sendSystemMessage(Messages.minecraft(ModConfig.Messages::reportSent,
                 Map.of("player", target.getName())));
         return 1;
+    }
+
+    /**
+     * Subcommands of {@code /discord restart}.
+     */
+    private enum RestartAction {
+        /** {@code in <duration> [reason]}. */
+        IN,
+        /** {@code cancel [reason]}. */
+        CANCEL,
+        /** {@code skip [reason]}. */
+        SKIP,
+        /** {@code status}. */
+        STATUS
+    }
+
+    /**
+     * Runs {@code /discord restart in|cancel|skip|status}.
+     *
+     * @param context   the command context
+     * @param action    the subcommand
+     * @param hasReason whether a reason was given
+     * @return 1 on success, 0 otherwise
+     * @throws CommandSyntaxException if the duration is invalid
+     */
+    private static int restart(CommandContext<CommandSourceStack> context, RestartAction action, boolean hasReason)
+            throws CommandSyntaxException {
+        if (switchedOff(context, ConfigManager.get().restart().enabled())) {
+            return 0;
+        }
+        CommandSourceStack source = context.getSource();
+        Optional<Restarts> restarts = MinecraftDiscordLink.restarts();
+        if (restarts.isEmpty()) {
+            source.sendFailure(Component.literal("Restarts are not available right now."));
+            return 0;
+        }
+        Optional<String> reason = hasReason ? Optional.of(StringArgumentType.getString(context, "reason"))
+                : Optional.empty();
+        String moderator = source.getTextName();
+        return switch (action) {
+            case IN -> {
+                Duration duration = Durations.parseWithSeconds(StringArgumentType.getString(context, "duration"))
+                        .filter(time -> time.compareTo(Duration.ofSeconds(10)) >= 0)
+                        .orElseThrow(INVALID_COUNTDOWN::create);
+                yield sendReply(source, restarts.get().planIn(duration, reason, moderator));
+            }
+            case CANCEL -> sendReply(source, restarts.get().cancel(reason, moderator));
+            case SKIP -> sendReply(source, restarts.get().skip(reason, moderator));
+            case STATUS -> {
+                source.sendSystemMessage(Component.literal(restarts.get().status()));
+                yield 1;
+            }
+        };
     }
 
     /**

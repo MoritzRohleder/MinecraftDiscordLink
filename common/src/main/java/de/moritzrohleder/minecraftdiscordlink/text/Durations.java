@@ -15,6 +15,8 @@ public final class Durations {
     private static final Pattern INPUT = Pattern.compile("(?:\\d+[wdhm])+");
     /** One part of a typed duration. */
     private static final Pattern PART = Pattern.compile("(\\d+)([wdhm])");
+    /** A typed duration ending with seconds: the part before them and the seconds, e.g. {@code 1m} and {@code 30}. */
+    private static final Pattern SECONDS = Pattern.compile("((?:\\d+[wdhm])*)(\\d+)s");
     /** The longest duration accepted by {@link #parse(String)}; longer bans should be permanent. */
     private static final Duration MAX = Duration.ofDays(100L * 365);
 
@@ -90,5 +92,42 @@ public final class Durations {
             return Optional.empty();
         }
         return duration.isZero() || duration.compareTo(MAX) > 0 ? Optional.empty() : Optional.of(duration);
+    }
+
+    /**
+     * Parses a short duration that may have seconds, e.g. {@code 30s}, {@code 10m} or {@code 1m30s}, for countdowns.
+     *
+     * @param input the typed duration, case-insensitive
+     * @return the duration, empty if the input is invalid, zero or longer than 100 years
+     */
+    public static Optional<Duration> parseWithSeconds(String input) {
+        String text = input.strip().toLowerCase(Locale.ROOT);
+        Matcher seconds = SECONDS.matcher(text);
+        if (!seconds.matches()) {
+            return parse(text);
+        }
+        try {
+            Duration rest = seconds.group(1).isEmpty() ? Duration.ZERO
+                    : parse(seconds.group(1)).orElse(null);
+            if (rest == null) {
+                return Optional.empty();
+            }
+            Duration duration = rest.plusSeconds(Long.parseLong(seconds.group(2)));
+            return duration.isZero() || duration.compareTo(MAX) > 0 ? Optional.empty() : Optional.of(duration);
+        } catch (ArithmeticException | NumberFormatException e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Formats the time left of a countdown: seconds below a minute, otherwise like
+     * {@link #formatCompact(Duration)} with the seconds cut off.
+     *
+     * @param duration the time left
+     * @return e.g. {@code 10m}, {@code 1h 30m} or {@code 30s}
+     */
+    public static String formatCountdown(Duration duration) {
+        long seconds = Math.max(0, duration.toSeconds());
+        return seconds < 60 ? seconds + "s" : formatCompact(duration);
     }
 }

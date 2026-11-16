@@ -671,6 +671,19 @@ public final class DiscordBot {
     }
 
     /**
+     * Sends a restart countdown or cancellation to the chat channel, if the chat bridge is on. Does not block.
+     *
+     * @param text the text, with Discord Markdown
+     */
+    public void announce(String text) {
+        if (!isReady() || !ConfigManager.get().chat().enabled()) {
+            return;
+        }
+        chatChannel().ifPresent(channel -> channel.sendMessageEmbeds(embed(text, EmbedColors.BLURPLE))
+                .queue(null, this::logSendError));
+    }
+
+    /**
      * Creates a simple embed.
      *
      * @param text  the embed text

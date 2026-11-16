@@ -116,6 +116,7 @@ final class ModerationChannel {
             case SYNC_FAILED -> "⚠️";
             case UNBAN, IP_UNBAN, BAN_EXPIRED -> "🔓";
             case MAINTENANCE_ON, MAINTENANCE_OFF -> "🔧";
+            case RESTART_PLANNED, RESTART_CANCELLED, RESTART_SKIPPED, RESTART -> "🔄";
             case WARN, WARN_REACTIVATED -> "📝";
             case UNWARN -> "🧹";
             case CASE_UPDATED -> "✏️";
@@ -139,7 +140,8 @@ final class ModerationChannel {
             case UNBAN, IP_UNBAN, BAN_EXPIRED, UNMUTE, MUTE_EXPIRED, UNWARN, APPLICATION_ACCEPTED -> EmbedColors.GREEN;
             case APPLICATION_DENIED -> EmbedColors.RED;
             case MUTE, MUTE_UPDATED -> EmbedColors.GOLD;
-            case MAINTENANCE_ON, MAINTENANCE_OFF -> EmbedColors.BLURPLE;
+            case MAINTENANCE_ON, MAINTENANCE_OFF, RESTART_PLANNED, RESTART_CANCELLED, RESTART_SKIPPED, RESTART ->
+                    EmbedColors.BLURPLE;
             default -> EmbedColors.BLUE;
         };
     }

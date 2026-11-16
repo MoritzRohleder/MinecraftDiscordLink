@@ -34,6 +34,9 @@ needs to be installed on the dedicated server – players don't need it.
   servers sharing the Discord server.
 - **Maintenance mode** – only operators and linked Discord admins may join;
   switched from Discord or Minecraft, optionally kept after a restart.
+- **Restarts** – regular restarts at fixed times and one-time restarts by
+  command, with a countdown in Minecraft and Discord. The mod stops the
+  server; the start script or hosting panel has to start it again.
 - **Monitoring channel** – lag warnings, crash notices, a daily report and a
   status message that is kept up to date.
 - **Notifications** – Discord users subscribe to server start/stop, the
@@ -139,6 +142,8 @@ settings per feature.
 | `moderation.report_cooldown` | `"5m"` | Wait between two reports of one reporter |
 | `moderation.warning_expire_after` | `""` | How long a warning counts, e.g. `"90d"`; empty = forever |
 | `[[moderation.warning_rules]]` | none | Punishments for warnings: `count`, optional `within`, `action` (`kick`/`mute`/`ban`), `duration`, `repeat` (see the comment in the config) |
+| `restart.schedule` | `[]` | Regular restarts, e.g. `["04:00"]` or `["Mon 04:00"]` (server time zone) |
+| `restart.warnings` | `30m` … `10s` | When the restart countdown is shown |
 | `monitoring.channel_id` | – | Monitoring channel (lag, crashes, daily report, pinned status message) |
 | `monitoring.*` | 15 TPS / 60 s, `00:00`, 5 min | Lag threshold, report time, status message interval |
 | `leaderboard.size` | `10` | Players shown by `/mc top` |
@@ -201,6 +206,7 @@ values are logged as errors and replaced by their default.
 | `/discord case <id>`, `case reason <id> <reason>`, `case reactivate <id> <reason>` | admins |
 | `/discord rolewhitelist status` | admins |
 | `/discord maintenance on [persistent] [reason]`, `off [reason]`, `status` | admins |
+| `/discord restart in <duration> [reason]`, `cancel [reason]`, `skip [reason]`, `status` | admins |
 | `/discord reload`, `/discord features` | admins |
 
 Admins are operators of level 4 or players with the permission node
@@ -223,6 +229,7 @@ Admins are operators of level 4 or players with the permission node
 | `/mcadmin case show <id>`, `case reason <id> <reason>`, `case reactivate <id> <reason>` | members with *Administrator* |
 | `/mcadmin whitelist add\|remove\|list\|on\|off`, `/mcadmin rolewhitelist add\|remove\|status` | members with *Administrator* |
 | `/mcadmin maintenance on [keep_after_restart] [reason]`, `off`, `status` | members with *Administrator* |
+| `/mcadmin restart in <duration> [reason]`, `cancel`, `skip`, `status` | members with *Administrator* |
 | `/mcadmin link <player> <user>`, `/mcadmin reload`, `/mcadmin features` | members with *Administrator* (adjustable in the server's integration settings) |
 
 ## Data files

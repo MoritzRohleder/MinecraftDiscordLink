@@ -65,6 +65,14 @@ class ModerationTest {
     }
 
     @Test
+    void showsShortDurationsInSeconds() {
+        ModerationEntry restart = new ModerationEntry(TIME, ModerationAction.RESTART_PLANNED, "", Optional.empty(),
+                "Server", Optional.of(TIME.plusSeconds(40)), Optional.of("Update"));
+        assertEquals("2026-10-30 15:40:12 | RESTART PLANNED | by Server | 40s (until 2026-10-30 15:40) | Update",
+                restart.toLogLine(ZoneOffset.UTC));
+    }
+
+    @Test
     void writesLogFile() throws IOException {
         ModerationLog log = new ModerationLog(dir, ZoneOffset.UTC);
         List<ModerationEntry> sent = new java.util.ArrayList<>();

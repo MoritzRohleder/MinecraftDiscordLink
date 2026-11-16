@@ -9,6 +9,7 @@ import de.moritzrohleder.minecraftdiscordlink.Constants;
 import de.moritzrohleder.minecraftdiscordlink.config.ModConfig.ActivityType;
 import de.moritzrohleder.minecraftdiscordlink.config.ModConfig.PermissionMode;
 import de.moritzrohleder.minecraftdiscordlink.config.ModConfig.WebhookMode;
+import de.moritzrohleder.minecraftdiscordlink.restart.RestartSchedule;
 import de.moritzrohleder.minecraftdiscordlink.text.Durations;
 
 import java.io.IOException;
@@ -152,6 +153,11 @@ public final class ConfigLoader {
                 comment("Maintenance mode: only operators and linked Discord admins may join."));
         entry("features.maintenance.enabled", true, null);
 
+        section("features.restart", comment(
+                "Restarts with a countdown: regular ones in [restart] and /mcadmin restart, /discord restart.",
+                "The mod stops the server; the start script or the hosting panel has to start it again."));
+        entry("features.restart.enabled", true, null);
+
         section("features.info", comment(
                 "Information commands: /mc online, /mc status, /mc whois, /mc playtime and /discord whois."));
         entry("features.info.enabled", true, null);
@@ -256,6 +262,20 @@ public final class ConfigLoader {
                         "The server is in maintenance mode. Please try again later.",
                         "Reason: {reason}"),
                 comment("Kick message (Minecraft text). Placeholders: {reason}"));
+
+        section("texts.restart", comment("Restarts. {time} = time left, e.g. 10m or 30s; {reason} = the reason."));
+        entry("texts.restart.warning", "&6The server restarts in {time}: {reason}",
+                comment("Countdown in the Minecraft chat (Minecraft text). Placeholders: {time}, {reason}"));
+        entry("texts.restart.title", "&6Restart in {time}",
+                comment("Countdown as title on the screen (Minecraft text), \"\" = none. Placeholders: {time}"));
+        entry("texts.restart.discord_warning", "🔄 The server restarts in **{time}**: {reason}",
+                comment("Countdown in the chat channel. Placeholders: {time}, {reason}"));
+        entry("texts.restart.cancelled", "&aThe restart was cancelled.",
+                comment("When a restart with a running countdown is cancelled or skipped (Minecraft text)."));
+        entry("texts.restart.discord_cancelled", "✅ The restart was cancelled.",
+                comment("The same in the chat channel."));
+        entry("texts.restart.kick", "The server is restarting: {reason}",
+                comment("Kick message when the server restarts (Minecraft text). Placeholders: {reason}"));
 
         section("texts.notifications", comment(
                 "Direct messages to subscribers. {server} = \"the Minecraft server\" (with its name if set),",
@@ -391,6 +411,13 @@ public final class ConfigLoader {
         entry("moderation.warning_expire_after", "", comment(
                 "How long a warning counts, e.g. 90d. \"\" = forever. Expired warnings stay in the history and can",
                 "be reactivated with /mcadmin case reactivate."));
+
+        section("restart", comment("Restarts (features.restart)."));
+        entry("restart.schedule", List.of(), comment(
+                "Regular restarts in the server's time zone: \"04:00\" every day, \"Mon 04:00\" every Monday.",
+                "Example: [\"04:00\"] or [\"Mon 04:00\", \"Thu 04:00\"]. Empty = no regular restarts."));
+        entry("restart.warnings", List.of("30m", "10m", "5m", "1m", "30s", "10s"), comment(
+                "When the countdown is shown before a restart, e.g. 30m, 5m, 30s."));
 
         section("monitoring", comment("Settings of the monitoring channel."));
         entry("monitoring.channel_id", "", comment("ID of the monitoring channel. \"\" = monitoring off."));
@@ -683,6 +710,10 @@ public final class ConfigLoader {
                                     optionalChannel("moderation.reports_channel_id", "report channel"),
                                     roleIds("moderation.report_role_ids"), duration("moderation.report_cooldown"))),
                     new ModConfig.Maintenance(bool("features.maintenance.enabled")),
+                    new ModConfig.Restart(bool("features.restart.enabled"), restartSchedule(), restartWarnings(),
+                            string("texts.restart.warning"), string("texts.restart.title"),
+                            string("texts.restart.discord_warning"), string("texts.restart.cancelled"),
+                            string("texts.restart.discord_cancelled"), string("texts.restart.kick")),
                     new ModConfig.Info(bool("features.info.enabled")),
                     new ModConfig.Monitoring(
                             bool("features.monitoring.enabled"),
@@ -1030,6 +1061,54 @@ public final class ConfigLoader {
                 }
             }
             return invalid(path, Durations.parse((String) defaultValue(path)).orElseThrow());
+        }
+
+        /**
+         * Reads {@code restart.schedule}. Invalid entries are logged and ignored.
+         *
+         * @return the schedule
+         */
+        private List<RestartSchedule.Entry> restartSchedule() {
+            String path = "restart.schedule";
+            if (!(config.get(path) instanceof List<?> list)) {
+                return invalid(path, List.of());
+            }
+            List<RestartSchedule.Entry> entries = new ArrayList<>();
+            for (Object element : list) {
+                Optional<RestartSchedule.Entry> entry = element instanceof String text ? RestartSchedule.parse(text)
+                        : Optional.empty();
+                if (entry.isPresent()) {
+                    entries.add(entry.get());
+                } else {
+                    Constants.LOG.error("Invalid entry '{}' in '{}' in the config (use e.g. \"04:00\" or "
+                            + "\"Mon 04:00\"). The entry is ignored.", element, path);
+                }
+            }
+            return List.copyOf(entries);
+        }
+
+        /**
+         * Reads {@code restart.warnings}, longest first. Invalid entries are logged and ignored.
+         *
+         * @return the times before a restart the countdown is shown
+         */
+        private List<Duration> restartWarnings() {
+            String path = "restart.warnings";
+            if (!(config.get(path) instanceof List<?> list)) {
+                return invalid(path, List.of(Duration.ofMinutes(10), Duration.ofMinutes(1)));
+            }
+            List<Duration> warnings = new ArrayList<>();
+            for (Object element : list) {
+                Optional<Duration> warning = element instanceof String text ? Durations.parseWithSeconds(text)
+                        : Optional.empty();
+                if (warning.isPresent()) {
+                    warnings.add(warning.get());
+                } else {
+                    Constants.LOG.error("Invalid entry '{}' in '{}' in the config (use e.g. \"10m\" or \"30s\"). "
+                            + "The entry is ignored.", element, path);
+                }
+            }
+            return warnings.stream().distinct().sorted(java.util.Comparator.reverseOrder()).toList();
         }
 
         /**

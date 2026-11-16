@@ -8,6 +8,7 @@ import de.moritzrohleder.minecraftdiscordlink.data.StateStore;
 import de.moritzrohleder.minecraftdiscordlink.leaderboard.Leaderboards;
 import de.moritzrohleder.minecraftdiscordlink.monitoring.LagDetector;
 import de.moritzrohleder.minecraftdiscordlink.monitoring.ReportTracker;
+import de.moritzrohleder.minecraftdiscordlink.restart.Restarts;
 import de.moritzrohleder.minecraftdiscordlink.stats.PlayerStats;
 import de.moritzrohleder.minecraftdiscordlink.text.DiscordText;
 import de.moritzrohleder.minecraftdiscordlink.text.Durations;
@@ -36,9 +37,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 /**
@@ -291,12 +294,25 @@ final class MonitoringChannel {
                 return;
             }
             boolean maintenance = MinecraftDiscordLink.maintenanceActive();
-            MessageEmbed embed = new EmbedBuilder()
+            Optional<Instant> nextRestart;
+            try {
+                // The restarts live on the server thread
+                nextRestart = CompletableFuture.supplyAsync(() -> MinecraftDiscordLink.restarts()
+                        .flatMap(Restarts::nextTime), server).get(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (ExecutionException | TimeoutException e) {
+                nextRestart = Optional.empty();
+            }
+            EmbedBuilder builder = new EmbedBuilder()
                     .setTitle(maintenance ? "🔧 Server in maintenance" : "🟢 Server online")
                     .setDescription(truncate(Placeholders.resolve(config.format(), placeholders)))
                     .setColor(maintenance ? EmbedColors.BLURPLE : EmbedColors.GREEN)
-                    .setFooter("Last updated").setTimestamp(Instant.now())
-                    .build();
+                    .setFooter("Last updated").setTimestamp(Instant.now());
+            nextRestart.ifPresent(time -> builder.addField("Next restart", "<t:" + time.getEpochSecond() + ":R>",
+                    true));
+            MessageEmbed embed = builder.build();
             OptionalLong messageId = state.statusMessage();
             if (messageId.isEmpty()) {
                 sendNew(channel.get(), embed);

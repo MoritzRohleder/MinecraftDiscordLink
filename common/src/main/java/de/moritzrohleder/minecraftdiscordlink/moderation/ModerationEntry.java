@@ -170,6 +170,17 @@ public record ModerationEntry(Instant time, ModerationAction action, String targ
     }
 
     /**
+     * Formats a duration of less than a minute, e.g. of a restart planned in 40 seconds.
+     *
+     * @param end the end of the duration
+     * @return e.g. {@code 40s}, empty for a minute or longer
+     */
+    private Optional<String> shortDuration(Instant end) {
+        Duration exact = Duration.between(time, end);
+        return exact.toSeconds() < 60 ? Optional.of(Math.max(0, exact.toSeconds()) + "s") : Optional.empty();
+    }
+
+    /**
      * Returns the duration of a temporary ban, rounded to minutes.
      *
      * @return the duration, empty if the ban is permanent or the action is no ban
@@ -218,7 +229,8 @@ public record ModerationEntry(Instant time, ModerationAction action, String targ
      * @return e.g. {@code 7d (until 2026-11-06 15:40)} or {@code permanent}
      */
     public String durationText(ZoneId zone) {
-        return until.map(end -> Durations.formatCompact(duration().orElseThrow()) + " (until "
+        return until.map(end -> shortDuration(end).orElseGet(() -> Durations.formatCompact(duration().orElseThrow()))
+                + " (until "
                 + UNTIL.format(end.atZone(zone)) + ")").orElse("permanent");
     }
 }

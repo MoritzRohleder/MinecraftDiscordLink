@@ -71,6 +71,7 @@ public final class ConfigManager {
                 loaded.linking(),
                 loaded.moderation(),
                 loaded.maintenance(),
+                loaded.restart(),
                 loaded.info(),
                 loaded.monitoring(),
                 loaded.notifications(),
@@ -97,7 +98,7 @@ public final class ConfigManager {
         config = new ModConfig(current.server(), current.discord(), current.chat(), current.console(),
                 new ModConfig.Whitelist(current.whitelist().enabled(), List.copyOf(roleIds),
                         current.whitelist().applications()), current.linking(),
-                current.moderation(), current.maintenance(), current.info(), current.monitoring(),
+                current.moderation(), current.maintenance(), current.restart(), current.info(), current.monitoring(),
                 current.notifications(), current.leaderboard(), current.messages());
         return true;
     }

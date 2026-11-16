@@ -62,6 +62,8 @@ warnings = true      # warnings and their rules
 reports = true       # /report and /mc report
 [features.maintenance]
 enabled = true
+[features.restart]
+enabled = true       # restarts with a countdown (section 4i)
 [features.info]
 enabled = true       # /mc online, status, whois, playtime and /discord whois
 [features.leaderboard]
@@ -99,6 +101,8 @@ warned = "&cYou were warned: {reason} &7(active warnings: {count})"
 report_sent = "&aThanks! Your report about {player} was sent to the staff."
 [texts.maintenance]
 # kick
+[texts.restart]
+# warning, title, discord_warning, cancelled, discord_cancelled, kick
 [texts.notifications]
 # server_start, server_stop, maintenance_on, maintenance_off, player_online
 [texts.monitoring]
@@ -146,6 +150,10 @@ warning_expire_after = ""  # how long a warning counts, e.g. "90d"; "" = forever
 #   count = 3, within = "4w" (optional), action = "kick"|"mute"|"ban",
 #   duration = "1d" (mute: required, at most 28d; ban: optional = permanent),
 #   repeat = true (every further warning punishes again) | false (only the one reaching count)
+
+[restart]
+schedule = []        # regular restarts, e.g. ["04:00"] or ["Mon 04:00", "Thu 04:00"]
+warnings = ["30m", "10m", "5m", "1m", "30s", "10s"]  # when the countdown is shown
 
 [monitoring]
 channel_id = ""
@@ -214,6 +222,8 @@ The file is ordered: this server and the bot, then all switches
 | `/discord case reason <id> <reason>`, `case reactivate <id> <reason>` | admin | Change the reason of an action; let a lifted or expired warning count again |
 | `/discord history <player> [page]` | admin | The moderation actions on a player, newest first, with their numbers (10 per page) |
 | `/discord rolewhitelist status` | admin | Show whether the whitelist is on and the whitelisted roles |
+| `/discord restart in <duration> [reason]` | admin | Restart after a countdown, e.g. `10m`, `1h` or `30s` (at least 10 seconds); replaces a restart planned before |
+| `/discord restart cancel [reason]`, `skip [reason]`, `status` | admin | Cancel the planned restart; skip the next regular restart once; show the next restart |
 | `/discord maintenance on [persistent] [reason]` | admin | Switch the maintenance mode on; `persistent` = `true` keeps it after a restart |
 | `/discord maintenance off [reason]` | admin | Switch the maintenance mode off |
 | `/discord maintenance status` | admin | Show the maintenance mode |
@@ -268,6 +278,8 @@ Two top-level commands: `/mc` for everyone and `/mcadmin` for administrators.
 | `/mcadmin rolewhitelist status` | Administrator | Show whether the whitelist is on and the whitelisted roles |
 | `/mcadmin maintenance on [keep_after_restart] [reason]` | Administrator | Switch the maintenance mode on |
 | `/mcadmin maintenance off [reason]` | Administrator | Switch the maintenance mode off |
+| `/mcadmin restart in <duration> [reason]` | Administrator | Restart after a countdown (at least 10 seconds) |
+| `/mcadmin restart cancel [reason]`, `skip [reason]`, `status` | Administrator | Cancel the planned restart; skip the next regular restart once; show the next restart |
 | `/mcadmin maintenance status` | Administrator | Show since when, by whom, why and whether it survives a restart |
 
 `whois` searches Minecraft and Discord names. Minecraft names only count for
@@ -496,7 +508,7 @@ Minecraft `whois`: `Steve is linked to @steve (online now)` /
 Every moderation action is logged, from Discord commands as well as from
 vanilla commands: kick, kick all, ban, ban updated, unban, ban expired, IP ban and IP
 unban (log only), whitelist add/remove/on/off, role add/remove, maintenance
-on/off, warnings and their changes, changed reasons, accepted and denied
+on/off, planned, cancelled, skipped and executed restarts, warnings and their changes, changed reasons, accepted and denied
 whitelist applications and failed ban sync actions. Bans and whitelist changes by other mods
 are logged too; the moderator is then the stored source or `unknown` (the
 vanilla whitelist stores no source).
@@ -809,6 +821,10 @@ Placeholder values are inserted as plain text.
 | `texts.applications.accepted_dm` | DM to accepted applicants | `{player}` |
 | `texts.applications.denied_dm` | DM to denied applicants | `{player}`, `{reason}` |
 | `texts.maintenance.kick` (*MC*) | kick during maintenance | `{reason}` |
+| `texts.restart.warning` (*MC*), `discord_warning` | restart countdown in the Minecraft chat and the chat channel | `{time}`, `{reason}` |
+| `texts.restart.title` (*MC*) | restart countdown as title, `""` = none | `{time}` |
+| `texts.restart.cancelled` (*MC*), `discord_cancelled` | a restart with a running countdown was cancelled or skipped | – |
+| `texts.restart.kick` (*MC*) | kick when the server restarts | `{reason}` |
 | `texts.moderation.muted` (*MC*) | note to a muted player who tries to write | `{until}`, `{reason}` |
 | `texts.moderation.report_sent` (*MC*) | confirmation of `/report` | `{player}` |
 | `texts.moderation.warned` (*MC*) | note to a warned player who is online | `{reason}`, `{count}` (active warnings) |
@@ -844,6 +860,34 @@ configurable.
   works for the chat and the console at once, but slash commands, roles and
   the ban sync stay on the previous Discord server until a restart; the mod
   logs a warning.
+
+## 4i. Restarts (`features.restart`)
+
+- The mod **stops** the server; starting it again is the job of the start
+  script (e.g. a loop around the start command) or of the hosting panel
+  ("restart on stop"). Without that, a restart leaves the server off.
+- Regular restarts: `restart.schedule`, in the server's time zone; `"04:00"`
+  every day, `"Mon 04:00"` on a weekday (`Mon`–`Sun` or the full English
+  name). They happen at that time only, whether players are online or not.
+- One-time restarts: `/mcadmin restart in` and `/discord restart in`, e.g.
+  `10m` or `30s`. A new one replaces the planned one; whichever restart comes
+  first counts.
+- `restart cancel` cancels the planned restart, `restart skip` skips the next
+  regular one once (`status` then names the skipped one). Both are kept in
+  memory only: after a restart they are over anyway.
+- Countdown at each `restart.warnings` time: `texts.restart.warning` in the
+  Minecraft chat, `texts.restart.title` as title on the screen and
+  `texts.restart.discord_warning` in the chat channel (blurple, needs the
+  chat bridge). A countdown starting late (e.g. a restart in 2 minutes) shows
+  the actual time left first. A cancelled or skipped restart with a running
+  countdown is announced with `texts.restart.cancelled`.
+- At the time: players are kicked with `texts.restart.kick`, the server
+  stops like with `/stop` (world saved, the usual stop message and offline
+  status).
+- The status message in the monitoring channel shows the next restart.
+- Logged in the moderation log and channel (blurple 🔄): `RESTART PLANNED`
+  (with the time), `RESTART CANCELLED`, `RESTART SKIPPED`, `RESTART`
+  (regular ones by `MinecraftDiscordLink`, reason `Scheduled restart`).
 
 ## 5. Data storage
 

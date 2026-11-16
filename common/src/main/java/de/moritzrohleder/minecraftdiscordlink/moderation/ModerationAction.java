@@ -54,6 +54,14 @@ public enum ModerationAction {
     WARN_REACTIVATED("WARN REACTIVATED", "Warning reactivated:"),
     /** The reason of an entry was changed; the entry refers to it and has the new reason. */
     CASE_UPDATED("CASE UPDATED", "Reason changed:"),
+    /** A restart was planned by a command; the entry has its time. */
+    RESTART_PLANNED("RESTART PLANNED", "Restart planned"),
+    /** A planned restart was cancelled. */
+    RESTART_CANCELLED("RESTART CANCELLED", "Restart cancelled"),
+    /** The next regular restart is skipped once. */
+    RESTART_SKIPPED("RESTART SKIPPED", "Regular restart skipped"),
+    /** The server restarts now. */
+    RESTART("RESTART", "Server restart"),
     /** A whitelist application was accepted; the target is the Minecraft name. */
     APPLICATION_ACCEPTED("APPLICATION ACCEPTED", "Application accepted:"),
     /** A whitelist application was denied; the target is the Minecraft name. */
@@ -86,20 +94,22 @@ public enum ModerationAction {
     }
 
     /**
-     * Checks whether the action is a ban with a duration.
+     * Checks whether the action has a duration: a ban, a mute or a planned restart.
      *
      * @return whether the log shows the duration
      */
     public boolean hasDuration() {
-        return this == BAN || this == BAN_UPDATED || this == IP_BAN || this == MUTE || this == MUTE_UPDATED;
+        return this == BAN || this == BAN_UPDATED || this == IP_BAN || this == MUTE || this == MUTE_UPDATED
+                || this == RESTART_PLANNED;
     }
 
     /**
      * Checks whether the action has a target (a player, an IP address or a role).
      *
-     * @return {@code false} for switching a whitelist or the maintenance mode on or off
+     * @return {@code false} for switching a whitelist or the maintenance mode on or off and for restarts
      */
     public boolean hasTarget() {
-        return this != WHITELIST_ON && this != WHITELIST_OFF && this != MAINTENANCE_ON && this != MAINTENANCE_OFF;
+        return this != WHITELIST_ON && this != WHITELIST_OFF && this != MAINTENANCE_ON && this != MAINTENANCE_OFF
+                && this != RESTART_PLANNED && this != RESTART_CANCELLED && this != RESTART_SKIPPED && this != RESTART;
     }
 }
